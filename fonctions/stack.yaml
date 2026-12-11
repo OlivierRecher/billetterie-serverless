@@ -1,0 +1,51 @@
+# Fonctions OpenFaaS de la billetterie. Aucun secret ici : uniquement des NOMS de secrets,
+# créés dans le cluster par scripts/installer.sh et montés dans /var/openfaas/secrets/<nom>.
+# Déploiement : npm run deployer (build, import dans k3d, deploy) — TAG = empreinte du code.
+version: 1.0
+provider:
+  name: openfaas
+  gateway: http://127.0.0.1:8080
+
+functions:
+  # Asynchrone : appelée par la base via /async-function/billet (NATS + queue-worker).
+  billet:
+    lang: node24
+    handler: ./billet
+    image: ${REGISTRE:-localhost:5050}/billetterie/billet:${TAG:-dev}
+    environment:
+      RAW_BODY: "true"                 # octets exacts du corps : c'est sur eux que porte la signature HMAC
+      SIGNATURE_TOLERANCE_S: "300"     # message plus vieux que 5 min : refusé (la base le renverra, re-signé)
+      S3_ENDPOINT: http://host.k3d.internal:54321/storage/v1/s3
+      AUTH_URL: http://host.k3d.internal:54321      # connexion du compte de service (jeton de session S3)
+      S3_BUCKET: billets
+      DB_POOL_MAX: "3"
+      exec_timeout: 20s
+      read_timeout: 25s
+      write_timeout: 25s
+    secrets:
+      - billetterie-webhook
+      - billetterie-db-billet
+      - billetterie-stockage           # compte de service limité au bucket « billets »
+    labels:
+      com.openfaas.scale.min: "1"
+      com.openfaas.scale.max: "3"
+    limits:
+      memory: 256Mi
+
+  # Synchrone : l'API HTTP des revendeurs partenaires.
+  api-revendeurs:
+    lang: node24
+    handler: ./api-revendeurs
+    image: ${REGISTRE:-localhost:5050}/billetterie/api-revendeurs:${TAG:-dev}
+    environment:
+      DB_POOL_MAX: "10"                # 5 réplicas max × 10 = 50 connexions au plus
+      exec_timeout: 10s
+      read_timeout: 15s
+      write_timeout: 15s
+    secrets:
+      - billetterie-db-revendeurs
+    labels:
+      com.openfaas.scale.min: "1"
+      com.openfaas.scale.max: "5"
+    limits:
+      memory: 256Mi

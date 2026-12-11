@@ -1,0 +1,30 @@
+{
+  "name": "billetterie",
+  "private": true,
+  "type": "module",
+  "description": "Billetterie d'événements serverless : Supabase (BaaS) + OpenFaaS (FaaS)",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "installer": "bash scripts/installer.sh",
+    "renouveler-secrets": "bash scripts/installer.sh --renouveler",
+    "chiffrer-secrets-k8s": "bash scripts/chiffrer-secrets-k8s.sh",
+    "deployer": "bash scripts/deployer.sh",
+    "front": "node scripts/front.mjs",
+    "demo": "node scripts/demo.mjs",
+    "test:unitaires": "node --test fonctions/billet/test/*.test.js fonctions/api-revendeurs/test/*.test.js",
+    "test:cloisonnement": "node tests/cloisonnement.mjs",
+    "test:stock": "node tests/stock.mjs",
+    "test:billets": "node tests/billets.mjs",
+    "test:securite": "node tests/securite.mjs",
+    "test": "npm run test:unitaires && npm run test:cloisonnement && npm run test:stock && npm run test:billets && npm run test:securite",
+    "charge": "node charge/test-charge.mjs",
+    "debit": "node charge/debit.mjs",
+    "revendeur": "node revendeurs/revendeur.mjs"
+  },
+  "dependencies": {
+    "@supabase/supabase-js": "^2.120.0",
+    "pg": "^8.16.0"
+  }
+}

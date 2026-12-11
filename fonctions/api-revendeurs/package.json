@@ -1,0 +1,13 @@
+{
+  "name": "api-revendeurs",
+  "version": "1.0.0",
+  "private": true,
+  "description": "API HTTP des revendeurs partenaires : identifie le revendeur par sa clé d'API, puis délègue au stock partagé en base.",
+  "main": "handler.js",
+  "scripts": {
+    "test": "node --test test/*.test.js"
+  },
+  "dependencies": {
+    "pg": "^8.16.0"
+  }
+}

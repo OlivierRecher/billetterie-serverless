@@ -1,0 +1,127 @@
+{
+  "date": "2026-12-11T10:06:58.930Z",
+  "evenement": {
+    "id": "493be25e-7d98-4de8-9f71-f21e66cb27e9",
+    "capacite": 100
+  },
+  "demandes": {
+    "total": 300,
+    "par_canal": 100,
+    "rejouees_par_canal": 20,
+    "demandes_distinctes": 240
+  },
+  "duree_ms": 788,
+  "par_canal": [
+    {
+      "canal": "site",
+      "demandes": 100,
+      "rejouees_envoyees": 20,
+      "places_obtenues": 33,
+      "reponses_nouvelle_place": 33,
+      "reponses_rejeu_reconnu": 9,
+      "refus_complet": 58,
+      "autres_erreurs": 0,
+      "p50_ms": 428,
+      "p95_ms": 629
+    },
+    {
+      "canal": "revendeur-a",
+      "demandes": 100,
+      "rejouees_envoyees": 20,
+      "places_obtenues": 38,
+      "reponses_nouvelle_place": 38,
+      "reponses_rejeu_reconnu": 11,
+      "refus_complet": 51,
+      "autres_erreurs": 0,
+      "p50_ms": 451,
+      "p95_ms": 750
+    },
+    {
+      "canal": "revendeur-b",
+      "demandes": 100,
+      "rejouees_envoyees": 20,
+      "places_obtenues": 29,
+      "reponses_nouvelle_place": 29,
+      "reponses_rejeu_reconnu": 12,
+      "refus_complet": 59,
+      "autres_erreurs": 0,
+      "p50_ms": 479,
+      "p95_ms": 749
+    }
+  ],
+  "base": {
+    "vendues": 100,
+    "par_canal": [
+      {
+        "canal_id": "revendeur-a",
+        "vendues": 38
+      },
+      {
+        "canal_id": "revendeur-b",
+        "vendues": 29
+      },
+      {
+        "canal_id": "site",
+        "vendues": 33
+      }
+    ],
+    "doublons": 0,
+    "participants_en_double": 0,
+    "evenement": {
+      "capacite": 100,
+      "places_prises": 100,
+      "places_restantes": 0
+    }
+  },
+  "billets": {
+    "confirmations_envoyees": 120,
+    "confirmations_ok": 120,
+    "billets_crees": 100,
+    "billets_prets": 100,
+    "fichiers_png": 100,
+    "duree_jusqu_au_dernier_billet_s": 3.2
+  },
+  "controles": [
+    {
+      "libelle": "Exactement 100 places vendues (en base)",
+      "ok": true
+    },
+    {
+      "libelle": "Compteur de l'événement cohérent",
+      "ok": true
+    },
+    {
+      "libelle": "Aucun doublon (canal, clé) en base",
+      "ok": true
+    },
+    {
+      "libelle": "Aucun participant avec deux places",
+      "ok": true
+    },
+    {
+      "libelle": "Chaque rejeu a reçu la même réservation que l'original",
+      "ok": true
+    },
+    {
+      "libelle": "100 réservations distinctes annoncées aux clients",
+      "ok": true
+    },
+    {
+      "libelle": "Aucune erreur technique (5xx, autre que « complet »)",
+      "ok": true
+    },
+    {
+      "libelle": "Toutes les confirmations acceptées (rejeux compris)",
+      "ok": true
+    },
+    {
+      "libelle": "100 billets, un par place, malgré les confirmations rejouées",
+      "ok": true
+    },
+    {
+      "libelle": "100 billets prêts et 100 fichiers PNG",
+      "ok": true
+    }
+  ],
+  "succes": true
+}

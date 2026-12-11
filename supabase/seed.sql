@@ -1,0 +1,3 @@
+-- Rien à insérer ici : les canaux de vente sont créés par les migrations.
+-- Les comptes de démonstration passent par l'API Auth (le mot de passe doit être
+-- haché par Supabase Auth) : voir « npm run demo » (scripts/demo.mjs).

@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Billetterie de l'association</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header>
+    <h1>Billetterie</h1>
+    <p id="session" hidden>
+      <span id="email"></span> <span id="role" class="badge"></span>
+      <button id="deconnexion" type="button">Se déconnecter</button>
+    </p>
+  </header>
+
+  <p id="message" role="status" aria-live="polite"></p>
+
+  <!-- Visiteur -->
+  <section id="vue-connexion">
+    <div class="colonnes">
+      <form id="form-inscription">
+        <h2>Créer un compte</h2>
+        <label>E-mail <input name="email" type="email" autocomplete="email" required></label>
+        <label>Mot de passe <input name="password" type="password" minlength="6" autocomplete="new-password" required></label>
+        <fieldset>
+          <legend>Je suis</legend>
+          <label><input type="radio" name="role" value="participant" checked> participant</label>
+          <label><input type="radio" name="role" value="organisateur"> organisateur</label>
+        </fieldset>
+        <p class="aide">Le rôle est définitif : il ne pourra plus être modifié.</p>
+        <button>Créer mon compte</button>
+      </form>
+
+      <form id="form-connexion">
+        <h2>Se connecter</h2>
+        <label>E-mail <input name="email" type="email" autocomplete="email" required></label>
+        <label>Mot de passe <input name="password" type="password" autocomplete="current-password" required></label>
+        <button>Se connecter</button>
+      </form>
+    </div>
+  </section>
+
+  <!-- Connecté -->
+  <section id="vue-application" hidden>
+    <section id="zone-organisateur" hidden>
+      <form id="form-evenement">
+        <h2 id="titre-form-evenement">Nouvel événement</h2>
+        <input type="hidden" name="evenement_id">
+        <div class="ligne">
+          <label>Titre <input name="titre" maxlength="200" required></label>
+          <label>Date <input name="debut" type="datetime-local" required></label>
+          <label>Lieu <input name="lieu" maxlength="200" required></label>
+          <label>Capacité <input name="capacite" type="number" min="1" max="100000" required></label>
+        </div>
+        <button>Enregistrer</button>
+        <button type="button" id="annuler-edition" hidden>Annuler la modification</button>
+      </form>
+    </section>
+
+    <section>
+      <h2>Événements à venir <small class="direct">● en direct</small></h2>
+      <table>
+        <thead><tr><th>Date</th><th>Événement</th><th>Lieu</th><th>Places restantes</th><th></th></tr></thead>
+        <tbody id="evenements"></tbody>
+      </table>
+    </section>
+
+    <section id="zone-reservations-organisateur" hidden>
+      <h2>Réservations : <span id="titre-reservations"></span></h2>
+      <table class="compact">
+        <thead><tr><th>Canal</th><th>En attente</th><th>Confirmées</th><th>Annulées</th><th>Expirées</th></tr></thead>
+        <tbody id="ventes-par-canal"></tbody>
+      </table>
+      <table>
+        <thead><tr><th>Date</th><th>Canal</th><th>Participant</th><th>Statut</th></tr></thead>
+        <tbody id="reservations-organisateur"></tbody>
+      </table>
+    </section>
+
+    <section id="zone-participant" hidden>
+      <h2>Mes billets</h2>
+      <div id="mes-billets" class="billets"></div>
+    </section>
+  </section>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>

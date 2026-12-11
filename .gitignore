@@ -1,0 +1,11 @@
+# Secrets : générés par scripts/installer.sh, jamais versionnés
+.secrets/
+.env
+.env.*
+web/config.js
+
+# Dépendances et artefacts
+node_modules/
+fonctions/template/
+fonctions/build/
+.DS_Store
