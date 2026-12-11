@@ -31,8 +31,8 @@ Une association publie des concerts, conférences et ateliers. Les participants 
 ```bash
 npm install                                               # outils de test et scripts (supabase-js, pg)
 supabase start                                            # base + migrations (supabase/migrations)
-kubectl port-forward -n openfaas svc/gateway 8080:8080    # dans un terminal dédié, à laisser ouvert
 npm run chiffrer-secrets-k8s                              # une fois : secrets du cluster chiffrés au repos (redémarre k3d)
+kubectl port-forward -n openfaas svc/gateway 8080:8080    # APRÈS l'étape précédente, dans un terminal dédié, à laisser ouvert
 npm run installer                                         # secrets : base, Vault, OpenFaaS, web/config.js
 npm run deployer                                          # build + tests unitaires + registre local + deploy
 npm run demo                                              # facultatif : comptes et données de démonstration
@@ -41,6 +41,8 @@ npm run front                                             # http://127.0.0.1:517
 
 Comptes de démo : `orga@demo.local`, `alice@demo.local`, `bob@demo.local`, mot de passe `billetterie-tp-2026`.
 
+> L'ordre compte : `chiffrer-secrets-k8s` redémarre le cluster k3d, ce qui coupe tout port-forward déjà ouvert. Il ne fait plus rien lors des lancements suivants.
+>
 > Si un autre projet Supabase local tourne déjà, arrête-le d'abord (`supabase stop` dans son dossier), car les ports sont les mêmes.
 
 **Recréer la base de zéro** : `supabase db reset && npm run installer`. Les migrations recréent les tables, les règles, le bucket et les tâches pg_cron. L'installeur repose les secrets, qui ne sont pas dans Git.
@@ -88,15 +90,15 @@ rollback;
 
 | Commande | Ce qui est vérifié | Résultat |
 |---|---|---|
-| `npm run test:unitaires` | Métier des fonctions, **sans cloud** (doublures des ports) ; ils tournent aussi pendant le build | 23/23 |
+| `npm run test:unitaires` | Métier des fonctions, **sans cloud** (doublures des ports) ; ils tournent aussi pendant le build | 26/26 |
 | `npm run test:cloisonnement` | Rôles, RLS, droits par colonne, stockage, revendeurs | 40/40 |
-| `npm run test:stock` | Jauge, une place par participant, rejeu revendeur (y compris 10 envois simultanés), remise en vente (à la demande et par pg_cron), annulation, invariant global | 23/23 |
-| `npm run test:billets` | Temps réel, génération asynchrone, accès au QR, doublons de déclenchement, signature HMAC, relance après panne de la gateway | 18/18 |
+| `npm run test:stock` | Jauge, une place par participant, rejeu revendeur (y compris 10 envois simultanés), remise en vente (à la demande et par pg_cron), annulation, suppression d'un compte, invariant global | 26/26 |
+| `npm run test:billets` | Temps réel, génération asynchrone, accès au QR, doublons de déclenchement, signature HMAC, QR supprimé à l'annulation, relance après panne de la gateway | 23/23 |
 | `npm run test:securite` | Secrets absents du dépôt, du front, des journaux et des variables d'environnement ; chiffrement au repos ; droits des rôles `fn_*` et du compte de service de stockage | 26/26 |
 | `npm run charge` | **300 demandes simultanées sur 3 canaux, dont 60 rejouées, 100 places** | [DERNIER.md](charge/resultats/DERNIER.md) |
 | `npm run debit` | Coût en débit du verrou par événement | [DEBIT.md](charge/resultats/DEBIT.md) |
 
-Dernier test de charge : **exactement 100 places vendues** (site 45, revendeur A 25, revendeur B 30 au dernier lancement), 0 doublon, chaque rejeu a reçu la même réservation que l'original, 0 erreur technique. Ensuite, 120 confirmations (dont 20 rejouées) ont produit **100 billets et 100 PNG**. Les résultats bruts sont versionnés dans `charge/resultats/*.json`.
+Dernier test de charge : **exactement 100 places vendues** (la répartition par canal varie d'un lancement à l'autre), 0 doublon, chaque rejeu a reçu la même réservation que l'original, 0 erreur technique. Ensuite, 120 confirmations (dont 20 rejouées) ont produit **100 billets et 100 PNG**. Les résultats bruts sont versionnés dans `charge/resultats/*.json`.
 
 ## Organisation du dépôt
 
@@ -110,6 +112,7 @@ supabase/migrations/     le modèle de données : c'est lui qui porte les règle
   …090500_api_revendeurs.sql         clés d'API (empreintes), schéma revendeurs, rôle fn_revendeurs
   …090600_planification.sql          pg_cron
   …110000_compte_service_billets.sql compte de service de stockage, limité au bucket « billets »
+  …120000_suppression_et_annulation.sql   places rendues si un compte est supprimé, QR effacé à l'annulation
 fonctions/               OpenFaaS : stack.yaml + une fonction par dossier
   billet/                handler.js (adaptateur) · src/ (métier + adaptateurs pg, S3, jeton, QR) · test/
   api-revendeurs/        handler.js (adaptateur) · src/ (API HTTP + adaptateur pg) · test/
@@ -138,8 +141,9 @@ docs/ADR.md              décisions d'architecture
 
 ## Dépannage
 
-- **`Gateway injoignable`** : le `kubectl port-forward` (8080) s'est arrêté ; relance-le. Les billets confirmés entre-temps restent « en génération », puis pg_cron les relance automatiquement.
+- **`Gateway injoignable`** : le `kubectl port-forward` (8080) s'est arrêté (par exemple après `chiffrer-secrets-k8s` ou un redémarrage de k3d) ; relance-le. Les billets confirmés entre-temps restent « en génération », puis pg_cron les relance automatiquement.
 - **`only allows public images`** : OpenFaaS CE n'accepte que des images lisibles anonymement. `npm run deployer` passe par le registre local `billetterie-registre` (voir ADR-007).
 - **Pas de mise à jour en direct juste après `supabase start`** : Realtime met quelques secondes à ouvrir son flux de réplication.
 - **Billets lents à générer** : le queue-worker OpenFaaS CE traite un message à la fois et il est partagé avec les autres fonctions du cluster. Un ancien arriéré de messages passe d'abord. `kubectl -n openfaas scale deploy/queue-worker --replicas=5` parallélise.
+- **`429` ou « rate limit » à la connexion** : Auth garde sa limite par défaut, 30 connexions ou inscriptions par 5 minutes et par IP. La suite de tests en fait une vingtaine : attends 5 minutes avant de la relancer. Le test de charge signe localement les jetons de ses 80 participants avec le secret JWT local, sans passer par la connexion.
 - **Journal des fonctions** : `kubectl -n openfaas-fn logs deploy/billet -f`. Requêtes webhook envoyées par la base : `select * from net._http_response order by id desc`.

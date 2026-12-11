@@ -1,6 +1,6 @@
 // Outils communs aux tests et au test de charge.
 // Les clés sont lues dans « supabase status » au lancement : aucune n'est écrite dans le dépôt.
-import { createHash, randomUUID } from 'node:crypto'
+import { createHash, createHmac, randomUUID } from 'node:crypto'
 import pg from 'pg'
 import { createClient } from '@supabase/supabase-js'
 import { lireSecrets, lireStatutSupabase } from '../scripts/local.mjs'
@@ -42,6 +42,22 @@ export async function connecter (email) {
   const { data, error } = await client.auth.signInWithPassword({ email, password: MOT_DE_PASSE })
   if (error) throw new Error(`connexion de ${email} : ${error.message}`)
   return { client, id: data.user.id, jwt: data.session.access_token, email }
+}
+
+// Jeton d'un utilisateur existant, signé avec le secret JWT LOCAL (lu dans « supabase status »),
+// comme le ferait Auth. Réservé au test de charge : il lui faut des dizaines de participants,
+// et la limite d'Auth (30 connexions par 5 minutes et par IP) est laissée à sa valeur par défaut.
+// Les autres tests passent par de vraies connexions.
+export function jetonDeTest ({ id, email }) {
+  const base64 = (objet) => Buffer.from(JSON.stringify(objet)).toString('base64url')
+  const maintenant = Math.floor(Date.now() / 1000)
+  const entete = base64({ alg: 'HS256', typ: 'JWT' })
+  const contenu = base64({
+    sub: id, email, role: 'authenticated', aud: 'authenticated',
+    iat: maintenant, exp: maintenant + 3600, app_metadata: { provider: 'email' }
+  })
+  const signature = createHmac('sha256', env.JWT_SECRET).update(`${entete}.${contenu}`).digest('base64url')
+  return `${entete}.${contenu}.${signature}`
 }
 
 export async function utilisateur (prefixe, role) {

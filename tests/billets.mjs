@@ -126,6 +126,36 @@ section('La fonction billet refuse les appels non signés')
   verifier('Mauvais secret : 401', mauvaisSecret.status === 401)
 }
 
+section('Annulation : le QR code n\'est plus accessible, même par une URL déjà distribuée')
+{
+  const erin = await utilisateur('erin', 'participant')
+  const res = await reserverEtConfirmer(erin)
+  const [pret] = await attendreQue('billet d\'Erin prêt', async () => {
+    const b = await billetDe(res.id)
+    return b[0]?.statut === 'pret' && b
+  }, { delaiMs: 30000 })
+  const { data: lien } = await erin.client.storage.from('billets').createSignedUrl(pret.chemin, 3600)
+  verifier('Avant l\'annulation : l\'URL signée fonctionne', (await fetch(lien.signedUrl)).status === 200)
+
+  await erin.client.rpc('annuler_reservation', { p_reservation: res.id })
+  const [supprime] = await attendreQue('fichier supprimé', async () => {
+    const b = await billetDe(res.id)
+    return b[0].fichier_supprime_le && b
+  }, { delaiMs: 30000 })
+  verifier('La base a demandé la suppression, la fonction l\'a faite (fichier_supprime_le renseigné)',
+    supprime.statut === 'annule' && Boolean(supprime.fichier_supprime_le))
+
+  const apres = await fetch(lien.signedUrl)
+  verifier('L\'URL signée distribuée avant l\'annulation ne fonctionne plus', apres.status >= 400, String(apres.status))
+
+  const { error: nouvelle } = await erin.client.storage.from('billets').createSignedUrl(pret.chemin, 60)
+  verifier('Aucune nouvelle URL ne peut être obtenue', Boolean(nouvelle))
+
+  const { rows: [{ objets }] } = await db.query(
+    'select count(*)::int as objets from storage.objects where bucket_id = \'billets\' and name = $1', [pret.chemin])
+  verifier('Le fichier a disparu du stockage', objets === 0)
+}
+
 section('Gateway injoignable : la base relance jusqu\'à la génération')
 {
   const { rows: [{ url }] } = await db.query('select decrypted_secret as url from vault.decrypted_secrets where name = \'billetterie_url_generation\'')

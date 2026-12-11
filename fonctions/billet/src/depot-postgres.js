@@ -1,6 +1,6 @@
 'use strict'
 // Adaptateur SORTANT « dépôt de billets » : PostgreSQL standard (driver pg), pas de SDK Supabase.
-// Le rôle fn_billet ne peut qu'exécuter les deux fonctions du schéma « generation ».
+// Le rôle fn_billet ne peut qu'exécuter les trois fonctions du schéma « generation ».
 const { Pool } = require('pg')
 
 function creerDepotPostgres ({ connectionString, max = 3 }) {
@@ -21,6 +21,10 @@ function creerDepotPostgres ({ connectionString, max = 3 }) {
     async billetGenere (id, chemin) {
       const { rows } = await pool.query('select generation.billet_genere($1, $2) as statut', [id, chemin])
       return rows[0].statut
+    },
+    async fichierSupprime (id) {
+      const { rows } = await pool.query('select generation.fichier_supprime($1) as ok', [id])
+      return rows[0].ok
     }
   }
 }

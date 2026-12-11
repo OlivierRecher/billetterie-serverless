@@ -12,7 +12,7 @@
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { parseArgs } from 'node:util'
 import {
-  API_REVENDEURS, CLE_PUBLIQUE, URL_API, admin, attendreQue, connecter, creerCompte, creerEvenement, db, lireSecrets, utilisateur
+  API_REVENDEURS, CLE_PUBLIQUE, URL_API, admin, attendreQue, creerCompte, creerEvenement, db, jetonDeTest, lireSecrets, utilisateur
 } from '../tests/outils.mjs'
 
 const { values: opts } = parseArgs({
@@ -38,13 +38,16 @@ const organisateur = await utilisateur('orga-charge', 'organisateur')
 const evenement = await creerEvenement(organisateur, { titre: `Test de charge ${RUN}`, capacite: CAPACITE, lieu: 'Zénith' })
 
 // Comptes participants réutilisés d'un lancement à l'autre (un nouvel événement à chaque fois).
+// Leurs jetons sont signés localement (jetonDeTest) : 80 connexions dépasseraient la limite
+// d'Auth, laissée à sa valeur par défaut. Les requêtes passent ensuite par la vraie RLS.
 async function participantsDeCharge (nombre) {
   const comptes = []
   for (let debut = 0; debut < nombre; debut += 20) {
     const lot = Array.from({ length: Math.min(20, nombre - debut) }, (_, i) => `charge-${String(debut + i).padStart(3, '0')}@test.local`)
     comptes.push(...await Promise.all(lot.map(async (email) => {
       try { await creerCompte(email, 'participant') } catch (err) { if (!/already/i.test(err.message)) throw err }
-      return connecter(email)
+      const { rows: [{ id }] } = await db.query('select id from auth.users where email = $1', [email])
+      return { id, email, jwt: jetonDeTest({ id, email }) }
     })))
   }
   return comptes

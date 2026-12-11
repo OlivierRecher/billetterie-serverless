@@ -69,6 +69,7 @@ Confirmer après le délai renvoie `410 reservation_expiree`.
 - Un trigger appelle `pg_net`, qui envoie la requête **après le commit** (un rollback l'annule) vers `/async-function/billet`. La requête est signée HMAC-SHA256 sur `horodatage.corps`. Le secret et l'URL sont dans le **Vault** Supabase, jamais dans le code.
 - La fonction vérifie la signature en temps constant et refuse les messages de plus de 5 minutes. Elle valide le message, dessine le QR, le dépose à un **chemin déterministe** (`<titulaire>/<billet>.png`), puis passe le billet à `pret` seulement s'il était `en_generation`.
 - La file OpenFaaS CE ne réessaie pas. La table `billets` sert donc d'**outbox** : `pg_cron` relance les billets restés `en_generation`, avec un backoff de 20 s, 40 s, 80 s… et les passe à `echec` après 8 essais (rejeu manuel : `interne.rejouer_billet`).
+- **Annulation.** Annuler passe le billet à `annule`. Si son fichier existe, la base envoie un message signé `billet.a_supprimer`, et la fonction efface le PNG : les URL signées déjà distribuées cessent de fonctionner. La même outbox relance la suppression tant qu'elle n'est pas faite (`fichier_supprime_le`). La fonction refuse d'effacer le fichier d'un billet qui n'est pas annulé. La validité d'un billet se lit en base (`statut = 'pret'`) : le QR code n'en est qu'une copie.
 
 **Idempotence, en trois couches.** `UNIQUE (reservation_id)` : un seul billet par réservation. Chemin déterministe : un doublon réécrit le même fichier, octet pour octet. Transition conditionnelle : un doublon répond `deja_pret`. Testé : 5 déclenchements en plus donnent 1 billet et 1 fichier ; une panne simulée de la gateway se termine par un billet prêt après relance.
 
@@ -84,7 +85,7 @@ Confirmer après le délai renvoie `410 reservation_expiree`.
 
 **Contexte.** Les revendeurs passent par une API qui les identifie, jamais directement par la base, et chacun ne voit que ses ventes.
 
-**Décision.** La fonction OpenFaaS `api-revendeurs` authentifie par `X-Api-Key`. Elle n'envoie à la base que **l'empreinte SHA-256** de la clé (les empreintes sont dans `interne.cles_api`, les clés sont générées par l'installeur). Elle se connecte avec le rôle `fn_revendeurs`, qui n'a **aucun droit sur les tables** : il ne peut qu'exécuter les 5 fonctions du schéma `revendeurs`. Chacune retrouve le canal à partir de l'empreinte et filtre elle-même. **C'est la base, et non la fonction, qui décide qui voit quoi.** La fonction `billet` suit le même principe avec le rôle `fn_billet` (2 fonctions), et écrit les fichiers en protocole S3 avec un compte de service limité au bucket `billets` (voir ADR-008).
+**Décision.** La fonction OpenFaaS `api-revendeurs` authentifie par `X-Api-Key`. Elle n'envoie à la base que **l'empreinte SHA-256** de la clé (les empreintes sont dans `interne.cles_api`, les clés sont générées par l'installeur). Elle se connecte avec le rôle `fn_revendeurs`, qui n'a **aucun droit sur les tables** : il ne peut qu'exécuter les 5 fonctions du schéma `revendeurs`. Chacune retrouve le canal à partir de l'empreinte et filtre elle-même. **C'est la base, et non la fonction, qui décide qui voit quoi.** La fonction `billet` suit le même principe avec le rôle `fn_billet` (3 fonctions), et écrit les fichiers en protocole S3 avec un compte de service limité au bucket `billets` (voir ADR-008).
 
 **Alternatives écartées.**
 - *Clé `service_role` dans les fonctions* : elle contourne toute la RLS ; une fonction compromise ouvrirait toute la base.
@@ -152,3 +153,75 @@ Confirmer après le délai renvoie `410 reservation_expiree`.
 - *pg_net.* Supabase accorde à PUBLIC l'usage du schéma `net` et l'écriture dans sa file de requêtes. Les rôles `fn_*` pourraient donc faire émettre des requêtes HTTP par la base. Seul `supabase_admin` peut retirer ces droits.
 - *TLS.* Les connexions des fonctions à Postgres ne l'exigent pas en local ; c'est obligatoire en production (`sslmode=verify-full`).
 - *Jetons déjà émis.* Renouveler le mot de passe du compte de service ne révoque pas les JWT en cours : ils restent valables au plus 1 h.
+
+---
+
+## ADR-009 : hébergement de production, coût et licence OpenFaaS
+
+- **Participants** : Olivier Recher, Claude
+- **Date** : 11 décembre 2026
+- **Statut** : acceptée
+
+**Contexte.** Il faut chiffrer la production pour 50 événements et 5 000 réservations par mois. Or la licence d'OpenFaaS CE n'autorise l'usage commercial que **60 jours par organisation**, et OpenFaaS Standard coûte **1 250 $/mois par cluster** (engagement de 12 mois). Une association qui vend des billets a une activité commerciale : rester sur CE en production n'est pas défendable.
+
+**Décision.**
+- **Développement** (ce dépôt) : OpenFaaS CE sur k3d, comme le demande le TP.
+- **Production** : Supabase Pro pour le BaaS. Les **mêmes images de conteneur** que les fonctions OpenFaaS tournent sur **Scaleway Serverless Containers** : paiement à l'usage, hébergement en France, aucune licence.
+- **Ce qui change** : l'URL de la fonction `billet`, rangée dans le Vault (pg_net l'appelle directement, sans file : l'outbox `billets` assure déjà les nouveaux essais) ; et la lecture des secrets dans les deux `handler.js` (variables secrètes Scaleway au lieu de fichiers `/var/openfaas/secrets`). Le métier (`src/`) ne change pas.
+
+**Coût mensuel.** Hypothèses : 5 000 réservations ; ≈ 20 000 appels de fonctions (5 000 billets, ≈ 15 000 appels des revendeurs) de 0,2 s sur 256 Mo ; ≈ 2 500 e-mails d'authentification (inscriptions, réinitialisations).
+
+| Poste | Calcul | €/mois |
+|---|---|---|
+| Supabase Pro | 25 $. Usage très sous les quotas : < 2 000 MAU sur 100 000, < 100 Mo de base sur 8 Go, 10 Mo de PNG, < 1 Go d'egress sur 250 Go | ≈ 23 |
+| Fonctions (Serverless Containers) | ≈ 1 000 Go-s, sous la franchise de 400 000 Go-s et 200 000 vCPU-s par mois. Garder une instance de l'API revendeurs toujours chaude (256 Mo, 0,14 vCPU, hypothèse) coûterait ≈ 2 € | 0 à 2 |
+| E-mails d'authentification | Le SMTP intégré à Supabase n'est pas fait pour la production. Scaleway TEM : 300 offerts, puis 0,25 € les 1 000 | ≈ 1 |
+| Domaine, front statique, TLS | Domaine ≈ 12 €/an. Front de quelques Ko sur du stockage objet avec certificat gratuit | ≈ 1 |
+| **Facture** | | **≈ 25 à 27 €**, soit ≈ 0,5 € par événement et ≈ 0,005 € par réservation |
+| Temps humain | ≈ 2 h/mois : mises à jour des dépendances, surveillance, support | Le vrai coût : ≈ 100 € si l'heure est valorisée à 50 € |
+
+**Alternatives écartées.**
+- *OpenFaaS CE en production* : hors licence au-delà de 60 jours.
+- *OpenFaaS Standard* : 1 250 $/mois, soit environ 50 fois le reste de la facture.
+- *k3s ou Knative sur une VM* : 7 à 15 €/mois, plus plusieurs heures d'exploitation par mois (mises à jour, certificats, sauvegardes).
+- *Supabase Edge Functions* : incluses dans Pro, mais tournent sous Deno. Il faudrait réécrire les adaptateurs, et le lock-in augmenterait.
+
+**Conséquences.**
+- La facture est fixe à plus de 90 % : multiplier le trafic par 10 ne la change presque pas.
+- Ce qui grossirait d'abord : les messages Realtime (chaque réservation est diffusée à tous les écrans ouverts) et l'egress. Le plafond de dépense de Supabase Pro reste activé.
+- Le poste dominant est le temps humain : c'est ce qui justifie des services managés plutôt qu'un cluster à opérer.
+- Tarifs publics de décembre 2026, à revérifier :
+  - [supabase.com/pricing](https://supabase.com/pricing)
+  - [openfaas.com/pricing](https://openfaas.com/pricing/)
+  - [scaleway.com/fr/tarifs/serverless](https://www.scaleway.com/fr/tarifs/serverless/)
+  - [scaleway.com/fr/transactional-email-tem](https://www.scaleway.com/fr/transactional-email-tem/)
+
+---
+
+## ADR-010 : réversibilité, dépendances et sortie de Supabase
+
+- **Participants** : Olivier Recher, Claude
+- **Date** : 11 décembre 2026
+- **Statut** : acceptée
+
+**Contexte.** Le cours rappelle que quitter un BaaS impose une réécriture massive, bien plus lourde que quitter un FaaS.
+
+**Décision.** Accepter le lock-in là où il fait gagner le plus de temps : l'authentification, le temps réel et le SDK du front. Le contenir partout ailleurs :
+- tout le métier (stock, droits, outbox) est en SQL standard ;
+- les fonctions sont hexagonales et ne parlent que `pg` et S3 ;
+- une seule pièce est propre à Supabase dans les fonctions : l'adaptateur `jeton-supabase.js`.
+
+| Brique | Propre à… | Pour partir, réécrire… | Effort |
+|---|---|---|---|
+| Schéma, RLS, fonctions SQL de stock, pg_cron | PostgreSQL standard (`auth.uid()` ne fait que lire le claim `sub`) | Une fonction `auth.uid()` de 3 lignes, si l'on garde PostgREST | Faible |
+| Auth (`auth.users`, JWT) | Supabase | Migrer les comptes (les hachages bcrypt s'exportent) vers Keycloak ou un autre IdP OIDC, puis adapter l'inscription et le trigger `creer_profil` | Moyen |
+| supabase-js dans le front | Supabase | Les appels de l'écran : REST, URL signées S3, abonnement temps réel | Moyen |
+| Realtime (`postgres_changes`) | Supabase | Un serveur WebSocket avec `LISTEN/NOTIFY`, ou un rafraîchissement périodique | Moyen |
+| Vault + pg_net (webhook) | Supabase | Un petit worker qui lit l'outbox `billets` | Faible |
+| Storage | Protocole S3, sauf `jeton-supabase.js` | `S3_ENDPOINT`, et des clés limitées par une politique IAM (MinIO, Scaleway, OVHcloud) | Faible |
+| Fonctions OpenFaaS | Signature `(event, context)`, `stack.yaml`, `/async-function` | Les deux `handler.js` (≈ 60 lignes chacun) | Faible |
+
+**Plan de sortie.**
+1. Exporter régulièrement : un `pg_dump` garde données et règles dans un format ouvert.
+2. Changer d'hébergeur sans réécrire : Supabase est open source et auto-hébergeable.
+3. Remplacer ensuite brique par brique (strangler pattern), en commençant par le stockage et le webhook (effort faible), puis l'auth et le front.

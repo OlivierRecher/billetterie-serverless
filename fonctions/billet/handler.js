@@ -4,6 +4,7 @@
 const fs = require('fs')
 const { verifierSignature } = require('./src/signature')
 const { genererBillet, ErreurDefinitive } = require('./src/generer-billet')
+const { supprimerFichierBillet } = require('./src/supprimer-billet')
 const { dessinerQrCode } = require('./src/qr')
 const { creerDepotPostgres } = require('./src/depot-postgres')
 const { creerStockageS3 } = require('./src/stockage-s3')
@@ -38,6 +39,12 @@ const ports = {
   dessinerQrCode
 }
 
+// Deux messages possibles, tous deux envoyés et signés par la base.
+const CAS_D_USAGE = {
+  'billet.a_generer': genererBillet,
+  'billet.a_supprimer': supprimerFichierBillet
+}
+
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 const repondre = (context, statut, corps) =>
@@ -67,13 +74,14 @@ module.exports = async (event, context) => {
   } catch {
     return repondre(context, 400, { erreur: 'corps JSON invalide' })
   }
-  if (message.type !== 'billet.a_generer' || !UUID.test(String(message.billet_id))) {
+  const casDUsage = CAS_D_USAGE[message.type]
+  if (!casDUsage || !UUID.test(String(message.billet_id))) {
     return repondre(context, 400, { erreur: 'message inattendu' })
   }
 
   // 3. Le cas d'usage, idempotent.
   try {
-    const resultat = await genererBillet(message.billet_id, ports)
+    const resultat = await casDUsage(message.billet_id, ports)
     console.log(JSON.stringify({ billet: message.billet_id, ...resultat }))
     return repondre(context, 200, resultat)
   } catch (err) {

@@ -86,7 +86,7 @@ section('Secrets de la plateforme (OpenFaaS / Kubernetes)')
 
 section('Droits minimaux en base : un rôle par fonction')
 {
-  for (const [role, motDePasse, autorisees] of [['fn_billet', secrets.MDP_FN_BILLET, 2], ['fn_revendeurs', secrets.MDP_FN_REVENDEURS, 5]]) {
+  for (const [role, motDePasse, autorisees] of [['fn_billet', secrets.MDP_FN_BILLET, 3], ['fn_revendeurs', secrets.MDP_FN_REVENDEURS, 5]]) {
     const url = new URL(env.DB_URL)
     url.username = role
     url.password = motDePasse

@@ -3,6 +3,7 @@
 // Il ne dépend que de trois PORTS, fournis par l'appelant :
 //   depot.billetAGenerer(id)            → { id, code, statut, chemin, evenement } | null
 //   depot.billetGenere(id, chemin)      → statut final : 'pret' | 'annule' | null
+//   depot.fichierSupprime(id)           → marque le fichier d'un billet annulé comme effacé
 //   stockage.deposer(chemin, octets, type) / stockage.supprimer(chemin)
 //   dessinerQrCode(texte)               → octets PNG
 //
@@ -31,6 +32,7 @@ async function genererBillet (billetId, { depot, stockage, dessinerQrCode }) {
   if (statut === 'annule') {
     // Annulé pendant la génération : on ne laisse pas traîner un billet valide.
     await stockage.supprimer(billet.chemin)
+    await depot.fichierSupprime(billetId)
     return { resultat: 'annule' }
   }
   if (statut !== 'pret') throw new ErreurDefinitive(`billet ${billetId} disparu pendant la génération`)

@@ -1,7 +1,7 @@
 // Front de la billetterie : il parle DIRECTEMENT à Supabase avec le JWT de l'utilisateur.
 // Il n'applique aucune règle de sécurité : masquer un bouton n'est qu'un confort,
 // c'est la base (RLS, droits, fonctions) qui autorise ou refuse.
-import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
+import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.120.0'
 import { SUPABASE_URL, SUPABASE_CLE_PUBLIQUE } from './config.js'
 
 const supabase = createClient(SUPABASE_URL, SUPABASE_CLE_PUBLIQUE)

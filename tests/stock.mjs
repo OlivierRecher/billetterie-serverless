@@ -2,7 +2,7 @@
 // remise en vente après 10 minutes, annulation. Usage : npm run test:stock
 import { randomUUID } from 'node:crypto'
 import {
-  appelRevendeur, attendreQue, bilan, creerEvenement, db, lireSecrets, section, utilisateur, verifier
+  admin, appelRevendeur, attendreQue, bilan, creerEvenement, db, lireSecrets, section, utilisateur, verifier
 } from './outils.mjs'
 
 const { CLE_API_REVENDEUR_A: cleA, CLE_API_REVENDEUR_B: cleB } = lireSecrets()
@@ -120,6 +120,19 @@ section('Annulation')
 
   const { error } = await p1.client.rpc('reserver', { p_evenement: evt.id, p_cle: randomUUID() })
   verifier('La place libérée est réservable par un autre participant', !error, error?.message)
+}
+
+section('Suppression d\'un compte participant : ses places reviennent dans le stock')
+{
+  const evt = await creerEvenement(orga, { titre: 'Compte supprimé', capacite: 3 })
+  const partant = await utilisateur('partant', 'participant')
+  await partant.client.rpc('reserver', { p_evenement: evt.id, p_cle: randomUUID() })
+  const venteA = await appelRevendeur(cleA, 'POST', '/reservations', { corps: { evenement_id: evt.id }, cleIdempotence: randomUUID() })
+  verifier('Avant : 2 places prises (le participant et le revendeur A)', venteA.statut === 201 && await placesRestantes(evt.id) === 1)
+
+  const { error } = await admin.auth.admin.deleteUser(partant.id)
+  verifier('Le compte est supprimé (RGPD), ses réservations partent en cascade', !error, error?.message)
+  verifier('Sa place revient dans le stock, la vente du revendeur reste comptée', await placesRestantes(evt.id) === 2)
 }
 
 section('Invariant global')
